@@ -514,11 +514,11 @@
         }
         return out.join('\n').trim();
       };
-      const title = readField('العنوان', ['الوصف','المصادر','التاجات','التعليق المثبت']);
-      const description = readField('الوصف', ['المصادر','التاجات','التعليق المثبت']);
-      const sources = readField('المصادر', ['التاجات','التعليق المثبت']);
+      const title = readField('العنوان', ['الوصف','المصادر','التاجات','التعليق المثبت','التعليق المثبّت']);
+      const description = readField('الوصف', ['المصادر','التاجات','التعليق المثبت','التعليق المثبّت']);
+      const sources = readField('المصادر', ['التاجات','التعليق المثبت','التعليق المثبّت']).split('\n').filter(line => !line.trim().startsWith('#')).join('\n').trim();
       const tags = readField('التاجات', ['التعليق المثبت']);
-      const pinnedComment = readField('التعليق المثبت', []);
+      const pinnedComment = readField('التعليق المثبّت', []);
       const hashtags = (chunk.match(/#[\p{L}\p{N}_]+/gu) || []).join(' ');
       const sourceText = sources ? '\n\nالمصادر:\n' + sources : '';
       return {
