@@ -489,10 +489,6 @@
   let publishRecords = [];
   let selectedDriveVideo = null;
 
-  let driveFiles = [];
-  let publishRecords = [];
-  let selectedDriveVideo = null;
-
   function normalizeMatchText(value) {
     return String(value || '').toLowerCase().replace(/\.(mp4|mov|mkv|webm|m4v)$/i, '')
       .replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي')
