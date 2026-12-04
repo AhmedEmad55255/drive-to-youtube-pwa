@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "مِسوّدة — من Drive إلى YouTube",
+  "short_name": "مِسوّدة",
+  "description": "انقل فيديوهاتك من Google Drive إلى YouTube كمسودّات خاصة.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#101722",
+  "background_color": "#f7f9fc",
+  "categories": ["utilities", "video"],
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
