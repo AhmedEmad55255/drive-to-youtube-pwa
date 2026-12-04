@@ -45,6 +45,23 @@
           <button class="text-button" data-go="settings">الإعدادات <span>←</span></button>
         </div>
 
+        <section class="card drive-library-card" aria-labelledby="driveLibraryTitle">
+          <div class="section-heading"><div><span class="step-label">استيراد المحتوى</span><h2 id="driveLibraryTitle">مكتبة Google Drive</h2></div><span class="section-icon drive-icon">D</span></div>
+          <p class="muted-text">اعرض فيديوهاتك وملفات TXT من Drive، ثم استورد بيانات النشر وطبّقها على الفيديو المختار.</p>
+          <div class="drive-library-actions">
+            <button class="primary-button compact" id="scanDriveButton" type="button">فحص Google Drive</button>
+            <span id="driveScanStatus" class="field-hint">سجّل الدخول أولًا، ثم افحص الملفات.</span>
+          </div>
+          <div class="drive-import-row">
+            <div><label class="field-label" for="publishTxtSelect">ملف بيانات النشر TXT</label><div class="select-wrap"><select id="publishTxtSelect"><option value="">افحص Drive لاكتشاف ملفات TXT</option></select><span>⌄</span></div></div>
+            <button class="outline-button" id="importTxtButton" type="button" disabled>استيراد البيانات</button>
+          </div>
+          <div class="drive-library-columns">
+            <div><div class="library-subhead"><b>الفيديوهات المكتشفة</b><span id="videoCount">0 فيديو</span></div><div id="driveVideoList" class="drive-video-list"><div class="empty-state compact-empty">اضغط «فحص Google Drive» لعرض ملفات الفيديو.</div></div></div>
+            <div><div class="library-subhead"><b>معاينة بيانات النشر</b><span id="matchStatus">لم يتم الاستيراد</span></div><div id="publishPreview" class="publish-preview"><p class="field-hint">سيظهر هنا العنوان والوصف والتاجات بعد استيراد ملف TXT.</p></div></div>
+          </div>
+        </section>
+
         <div class="workspace-grid">
           <section class="card form-card" aria-labelledby="formHeading">
             <div class="section-heading"><div><span class="step-label">الخطوة ١ من ٢</span><h2 id="formHeading">مصدر الفيديو</h2></div><span class="section-icon drive-icon">D</span></div>
