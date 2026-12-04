@@ -549,7 +549,7 @@
       return { record, score: Math.min(1, coverage), shared };
     }).filter(Boolean).sort((x, y) => y.score - x.score || y.shared - x.shared);
     if (!candidates.length) return null;
-    if (candidates.length > 1 && candidates[0].score === candidates[1].score && candidates[0].shared === candidates[1].shared) return null;
+    if (candidates.length > 1 && candidates[0].score - candidates[1].score < 0.12) return null;
     const winner = candidates[0];
     // Never silently reuse one TXT record for multiple Drive videos.
     const otherVideos = driveFiles.filter(item => item.id !== video.id && item.mimeType?.startsWith('video/'));
@@ -625,8 +625,13 @@
       showPublishPreview(match.record, match);
       toast('تم تطبيق بيانات النشر المرشحة. راجعها قبل الرفع.', 'success');
     } else {
+      // Clear metadata from the previously selected video; never leave stale episode data in the form.
+      els.title.value = '';
+      els.description.value = '';
+      els.tags.value = '';
+      els.titleCount.textContent = '0 / 100';
       showPublishPreview(null, null);
-      toast('تم اختيار الفيديو. لا توجد بيانات مؤكدة له؛ راجع ملف TXT.', 'error');
+      toast('تم اختيار الفيديو دون بيانات مؤكدة. أُفرغت الحقول لتجنب استخدام بيانات فيديو سابق.', 'error');
     }
   }
 
