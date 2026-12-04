@@ -489,43 +489,50 @@
   let publishRecords = [];
   let selectedDriveVideo = null;
 
+  let driveFiles = [];
+  let publishRecords = [];
+  let selectedDriveVideo = null;
+
   function normalizeMatchText(value) {
-    return String(value || '').toLowerCase().replace(/\.mp4$|\.mov$|\.mkv$|\.webm$/i, '')
+    return String(value || '').toLowerCase().replace(/\.(mp4|mov|mkv|webm|m4v)$/i, '')
       .replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي')
-      .replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   }
 
   function parsePublishTxt(raw) {
-    const text = String(raw || '').replace(/^\\uFEFF/, '').replace(/\\r/g, '');
-    const chunks = text.split(/(?=^.+\\s-\\sبيانات النشر\\s*$)/m).map(x => x.trim()).filter(Boolean);
-    const records = chunks.length ? chunks : [text];
+    const source = String(raw || '').replace(/^\uFEFF/, '').replace(/\r/g, '');
+    const chunks = source.split(/(?=^.+\s-\sبيانات النشر\s*$)/m).map(x => x.trim()).filter(Boolean);
+    const records = chunks.length ? chunks : [source];
     return records.map((chunk, index) => {
-      const lines = chunk.split('\\n');
+      const lines = chunk.split('\n');
       const header = lines.find(line => /بيانات النشر/.test(line)) || '';
       const readField = (label, stops) => {
-        const start = lines.findIndex(line => new RegExp('^\\\\s*' + label + '\\\\s*[:：]', 'i').test(line));
+        const start = lines.findIndex(line => new RegExp('^\\s*' + label + '\\s*[:：]', 'i').test(line));
         if (start < 0) return '';
-        const first = lines[start].replace(new RegExp('^\\\\s*' + label + '\\\\s*[:：]\\\\s*', 'i'), '').trim();
+        const first = lines[start].replace(new RegExp('^\\s*' + label + '\\s*[:：]\\s*', 'i'), '').trim();
         const out = first ? [first] : [];
         for (let i = start + 1; i < lines.length; i++) {
-          if (stops.some(stop => new RegExp('^\\\\s*' + stop + '\\\\s*[:：]', 'i').test(lines[i]))) break;
+          if (stops.some(stop => new RegExp('^\\s*' + stop + '\\s*[:：]', 'i').test(lines[i]))) break;
           if (/^[-=]{3,}$/.test(lines[i].trim())) continue;
           out.push(lines[i]);
         }
-        return out.join('\\n').trim();
+        return out.join('\n').trim();
       };
-      const title = readField('العنوان', ['الوصف','المصادر','التاجات','التاجات','التعليق المثبت']);
+      const title = readField('العنوان', ['الوصف','المصادر','التاجات','التعليق المثبت']);
       const description = readField('الوصف', ['المصادر','التاجات','التعليق المثبت']);
       const sources = readField('المصادر', ['التاجات','التعليق المثبت']);
       const tags = readField('التاجات', ['التعليق المثبت']);
       const pinnedComment = readField('التعليق المثبت', []);
-      const hashtags = (chunk.match(/#[\\p{L}\\p{N}_]+/gu) || []).join(' ');
-      const sourceText = sources ? '\\n\\nالمصادر:\\n' + sources : '';
+      const hashtags = (chunk.match(/#[\p{L}\p{N}_]+/gu) || []).join(' ');
+      const sourceText = sources ? '\n\nالمصادر:\n' + sources : '';
       return {
-        id: 'record-' + index, header: header.replace(/\\s*-\\s*بيانات النشر\\s*$/, '').trim(),
-        title, description: [description, sourceText.trim(), hashtags].filter(Boolean).join('\\n\\n'),
-        tags: tags.split(/[,،\\n]/).map(x => x.trim()).filter(Boolean).join(', '),
-        pinnedComment, hashtags
+        id: 'record-' + index,
+        header: header.replace(/\s*-\s*بيانات النشر\s*$/, '').trim(),
+        title,
+        description: [description, sourceText.trim(), hashtags].filter(Boolean).join('\n\n'),
+        tags: tags.split(/[,،\n]/).map(x => x.trim()).filter(Boolean).join(', '),
+        pinnedComment,
+        hashtags
       };
     }).filter(record => record.title || record.description);
   }
@@ -591,7 +598,10 @@
     add('التعليق المثبّت (للمراجعة والنسخ)', record.pinnedComment);
     const copy = document.createElement('button'); copy.className = 'outline-button'; copy.type = 'button'; copy.textContent = 'نسخ التعليق المثبّت';
     copy.disabled = !record.pinnedComment;
-    copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(record.pinnedComment); toast('تم نسخ التعليق المثبّت.', 'success'); } catch { toast('تعذر النسخ تلقائيًا.', 'error'); } });
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(record.pinnedComment); toast('تم نسخ التعليق المثبّت.', 'success'); }
+      catch { toast('تعذر النسخ تلقائيًا.', 'error'); }
+    });
     preview.append(copy);
   }
 
@@ -599,8 +609,8 @@
     selectedDriveVideo = video;
     renderDriveVideos();
     const match = matchRecordToVideo(video, publishRecords);
+    els.driveUrl.value = 'https://drive.google.com/file/d/' + video.id + '/view';
     if (match) {
-      els.driveUrl.value = 'https://drive.google.com/file/d/' + video.id + '/view';
       els.title.value = match.record.title.slice(0, 100);
       els.description.value = match.record.description.slice(0, 5000);
       els.tags.value = match.record.tags;
@@ -608,7 +618,6 @@
       showPublishPreview(match.record, match);
       toast('تم تطبيق بيانات النشر المرشحة. راجعها قبل الرفع.', 'success');
     } else {
-      els.driveUrl.value = 'https://drive.google.com/file/d/' + video.id + '/view';
       showPublishPreview(null, null);
       toast('تم اختيار الفيديو. لا توجد بيانات مؤكدة له؛ راجع ملف TXT.', 'error');
     }
@@ -638,8 +647,8 @@
         pageToken = data.nextPageToken || '';
         status.textContent = 'تم فحص ' + found.length + ' ملف…';
       } while (pageToken);
-      driveFiles = found.filter(file => file.mimeType?.startsWith('video/') || /\\.txt$/i.test(file.name) || file.mimeType === 'text/plain');
-      const textFiles = driveFiles.filter(file => /\\.txt$/i.test(file.name) || file.mimeType === 'text/plain');
+      driveFiles = found.filter(file => file.mimeType?.startsWith('video/') || /\.txt$/i.test(file.name) || file.mimeType === 'text/plain');
+      const textFiles = driveFiles.filter(file => /\.txt$/i.test(file.name) || file.mimeType === 'text/plain');
       const select = $('publishTxtSelect');
       select.replaceChildren(new Option(textFiles.length ? 'اختر ملف بيانات النشر' : 'لم يتم العثور على ملفات TXT', ''));
       textFiles.forEach(file => select.add(new Option(file.name, file.id)));
@@ -661,11 +670,11 @@
       const raw = await response.text();
       publishRecords = parsePublishTxt(raw);
       if (!publishRecords.length) throw new Error('لم أستطع استخراج بيانات النشر. تأكد من وجود عنوان: ووصف: داخل ملف TXT.');
-      $('matchStatus').textContent = publishRecords.length + ' سجل';
       renderDriveVideos();
       if (selectedDriveVideo) selectDriveVideo(selectedDriveVideo);
-      else if (publishRecords.length === 1 && driveFiles.filter(f => f.mimeType?.startsWith('video/')).length === 1) selectDriveVideo(driveFiles.find(f => f.mimeType?.startsWith('video/')));
-      else showPublishPreview(publishRecords[0], null);
+      else if (publishRecords.length === 1 && driveFiles.filter(f => f.mimeType?.startsWith('video/')).length === 1) {
+        selectDriveVideo(driveFiles.find(f => f.mimeType?.startsWith('video/')));
+      } else showPublishPreview(publishRecords[0], null);
       toast('تم استيراد ' + publishRecords.length + ' مجموعة بيانات من TXT.', 'success');
     } catch (error) { toast(friendlyError(error), 'error', 6500); }
   }
