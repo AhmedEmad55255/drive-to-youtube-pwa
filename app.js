@@ -534,20 +534,31 @@
   }
 
   function matchRecordToVideo(video, records) {
-    if (!video || !records.length) return null;
-    const fileName = normalizeMatchText(video.name);
-    let best = null, bestScore = 0;
-    for (const record of records) {
-      const title = normalizeMatchText(record.header + ' ' + record.title);
-      if (!title) continue;
-      if (fileName.includes(title) || title.includes(fileName)) return { record, score: 1 };
-      const a = new Set(fileName.split(' ').filter(x => x.length > 1));
-      const b = new Set(title.split(' ').filter(x => x.length > 1));
-      const overlap = [...a].filter(x => b.has(x)).length;
-      const score = overlap / Math.max(1, Math.min(a.size, b.size));
-      if (score > bestScore) { best = record; bestScore = score; }
-    }
-    return bestScore >= 0.35 ? { record: best, score: bestScore } : null;
+    if (!video || !Array.isArray(records) || !records.length) return null;
+    const ignored = new Set(['حلقة','فيديو','نسخة','نهائي','النهائية','جديد','جديدة','video','episode','final','copy','export','render','new']);
+    const tokens = (value) => normalizeMatchText(value).split(' ').filter(word => word.length > 1 && !ignored.has(word));
+    const fileTokens = [...new Set(tokens(video.name))];
+    // A generic filename such as "حلقة.mp4" is never enough to identify an episode.
+    if (fileTokens.length < 2) return null;
+    const candidates = records.map(record => {
+      const recordTokens = [...new Set(tokens((record.header || '') + ' ' + (record.title || '')))];
+      if (recordTokens.length < 2) return null;
+      const shared = fileTokens.filter(word => recordTokens.includes(word)).length;
+      const coverage = shared / fileTokens.length;
+      if (coverage < 0.9 || shared < 2) return null;
+      return { record, score: Math.min(1, coverage), shared };
+    }).filter(Boolean).sort((x, y) => y.score - x.score || y.shared - x.shared);
+    if (!candidates.length) return null;
+    if (candidates.length > 1 && candidates[0].score === candidates[1].score && candidates[0].shared === candidates[1].shared) return null;
+    const winner = candidates[0];
+    // Never silently reuse one TXT record for multiple Drive videos.
+    const otherVideos = driveFiles.filter(item => item.id !== video.id && item.mimeType?.startsWith('video/'));
+    const duplicateUse = otherVideos.some(other => {
+      const otherTokens = [...new Set(tokens(other.name))];
+      return otherTokens.length >= 2 && otherTokens.filter(word => tokens((winner.record.header || '') + ' ' + (winner.record.title || '')).includes(word)).length / otherTokens.length >= 0.9;
+    });
+    if (duplicateUse) return null;
+    return { record: winner.record, score: winner.score };
   }
 
   function renderDriveVideos() {
@@ -661,7 +672,10 @@
     const fileId = $('publishTxtSelect').value;
     if (!fileId) { toast('اختر ملف TXT أولًا.', 'error'); return; }
     try {
-      const response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media', { headers: { Authorization: 'Bearer ' + requireToken() } });
+      const txtUrl = new URL('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId));
+      txtUrl.searchParams.set('alt', 'media');
+      txtUrl.searchParams.set('supportsAllDrives', 'true');
+      const response = await fetch(txtUrl, { headers: { Authorization: 'Bearer ' + requireToken() } });
       if (!response.ok) throw await apiError(response, 'Google Drive API');
       const raw = await response.text();
       publishRecords = parsePublishTxt(raw);
