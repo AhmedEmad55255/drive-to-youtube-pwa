@@ -485,6 +485,191 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  let driveFiles = [];
+  let publishRecords = [];
+  let selectedDriveVideo = null;
+
+  function normalizeMatchText(value) {
+    return String(value || '').toLowerCase().replace(/\.mp4$|\.mov$|\.mkv$|\.webm$/i, '')
+      .replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي')
+      .replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+  }
+
+  function parsePublishTxt(raw) {
+    const text = String(raw || '').replace(/^\\uFEFF/, '').replace(/\\r/g, '');
+    const chunks = text.split(/(?=^.+\\s-\\sبيانات النشر\\s*$)/m).map(x => x.trim()).filter(Boolean);
+    const records = chunks.length ? chunks : [text];
+    return records.map((chunk, index) => {
+      const lines = chunk.split('\\n');
+      const header = lines.find(line => /بيانات النشر/.test(line)) || '';
+      const readField = (label, stops) => {
+        const start = lines.findIndex(line => new RegExp('^\\\\s*' + label + '\\\\s*[:：]', 'i').test(line));
+        if (start < 0) return '';
+        const first = lines[start].replace(new RegExp('^\\\\s*' + label + '\\\\s*[:：]\\\\s*', 'i'), '').trim();
+        const out = first ? [first] : [];
+        for (let i = start + 1; i < lines.length; i++) {
+          if (stops.some(stop => new RegExp('^\\\\s*' + stop + '\\\\s*[:：]', 'i').test(lines[i]))) break;
+          if (/^[-=]{3,}$/.test(lines[i].trim())) continue;
+          out.push(lines[i]);
+        }
+        return out.join('\\n').trim();
+      };
+      const title = readField('العنوان', ['الوصف','المصادر','التاجات','التاجات','التعليق المثبت']);
+      const description = readField('الوصف', ['المصادر','التاجات','التعليق المثبت']);
+      const sources = readField('المصادر', ['التاجات','التعليق المثبت']);
+      const tags = readField('التاجات', ['التعليق المثبت']);
+      const pinnedComment = readField('التعليق المثبت', []);
+      const hashtags = (chunk.match(/#[\\p{L}\\p{N}_]+/gu) || []).join(' ');
+      const sourceText = sources ? '\\n\\nالمصادر:\\n' + sources : '';
+      return {
+        id: 'record-' + index, header: header.replace(/\\s*-\\s*بيانات النشر\\s*$/, '').trim(),
+        title, description: [description, sourceText.trim(), hashtags].filter(Boolean).join('\\n\\n'),
+        tags: tags.split(/[,،\\n]/).map(x => x.trim()).filter(Boolean).join(', '),
+        pinnedComment, hashtags
+      };
+    }).filter(record => record.title || record.description);
+  }
+
+  function matchRecordToVideo(video, records) {
+    if (!video || !records.length) return null;
+    const fileName = normalizeMatchText(video.name);
+    let best = null, bestScore = 0;
+    for (const record of records) {
+      const title = normalizeMatchText(record.header + ' ' + record.title);
+      if (!title) continue;
+      if (fileName.includes(title) || title.includes(fileName)) return { record, score: 1 };
+      const a = new Set(fileName.split(' ').filter(x => x.length > 1));
+      const b = new Set(title.split(' ').filter(x => x.length > 1));
+      const overlap = [...a].filter(x => b.has(x)).length;
+      const score = overlap / Math.max(1, Math.min(a.size, b.size));
+      if (score > bestScore) { best = record; bestScore = score; }
+    }
+    return bestScore >= 0.35 ? { record: best, score: bestScore } : null;
+  }
+
+  function renderDriveVideos() {
+    const list = $('driveVideoList');
+    const videos = driveFiles.filter(file => file.mimeType?.startsWith('video/'));
+    $('videoCount').textContent = videos.length + ' فيديو';
+    if (!videos.length) {
+      list.innerHTML = '<div class="empty-state compact-empty">لم يتم العثور على فيديوهات في Drive.</div>';
+      return;
+    }
+    list.replaceChildren(...videos.map(video => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'drive-video-item' + (selectedDriveVideo?.id === video.id ? ' selected' : '');
+      const name = document.createElement('b'); name.textContent = video.name;
+      const meta = document.createElement('small'); meta.textContent = formatBytes(video.size) + ' · ' + (video.mimeType.split('/')[1] || 'video');
+      const match = matchRecordToVideo(video, publishRecords);
+      const state = document.createElement('span'); state.className = 'match-chip';
+      state.textContent = match ? 'بيانات مرشحة ' + Math.round(match.score * 100) + '%' : 'بانتظار المطابقة';
+      button.append(name, meta, state);
+      button.addEventListener('click', () => selectDriveVideo(video));
+      return button;
+    }));
+  }
+
+  function showPublishPreview(record, match) {
+    const preview = $('publishPreview');
+    preview.replaceChildren();
+    if (!record) {
+      preview.innerHTML = '<p class="field-hint">لم يتم العثور على بيانات مطابقة تلقائيًا. اختر الفيديو وراجع البيانات أو أدخلها يدويًا.</p>';
+      $('matchStatus').textContent = 'غير مطابق';
+      return;
+    }
+    $('matchStatus').textContent = match ? 'مطابقة ' + Math.round(match.score * 100) + '%' : 'بيانات مستوردة';
+    const add = (label, value) => {
+      const wrap = document.createElement('div'); wrap.className = 'preview-field';
+      const b = document.createElement('b'); b.textContent = label;
+      const p = document.createElement('p'); p.textContent = value || '—';
+      wrap.append(b, p); preview.append(wrap);
+    };
+    add('العنوان', record.title);
+    add('الوصف', record.description);
+    add('التاجات', record.tags);
+    add('التعليق المثبّت (للمراجعة والنسخ)', record.pinnedComment);
+    const copy = document.createElement('button'); copy.className = 'outline-button'; copy.type = 'button'; copy.textContent = 'نسخ التعليق المثبّت';
+    copy.disabled = !record.pinnedComment;
+    copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(record.pinnedComment); toast('تم نسخ التعليق المثبّت.', 'success'); } catch { toast('تعذر النسخ تلقائيًا.', 'error'); } });
+    preview.append(copy);
+  }
+
+  function selectDriveVideo(video) {
+    selectedDriveVideo = video;
+    renderDriveVideos();
+    const match = matchRecordToVideo(video, publishRecords);
+    if (match) {
+      els.driveUrl.value = 'https://drive.google.com/file/d/' + video.id + '/view';
+      els.title.value = match.record.title.slice(0, 100);
+      els.description.value = match.record.description.slice(0, 5000);
+      els.tags.value = match.record.tags;
+      els.titleCount.textContent = els.title.value.length + ' / 100';
+      showPublishPreview(match.record, match);
+      toast('تم تطبيق بيانات النشر المرشحة. راجعها قبل الرفع.', 'success');
+    } else {
+      els.driveUrl.value = 'https://drive.google.com/file/d/' + video.id + '/view';
+      showPublishPreview(null, null);
+      toast('تم اختيار الفيديو. لا توجد بيانات مؤكدة له؛ راجع ملف TXT.', 'error');
+    }
+  }
+
+  async function scanDriveLibrary() {
+    if (!accessToken || Date.now() >= tokenExpiresAt) { toast('سجّل الدخول إلى Google أولًا.', 'error'); return; }
+    const status = $('driveScanStatus');
+    const button = $('scanDriveButton');
+    button.disabled = true; status.textContent = 'جارٍ فحص ملفات Drive…';
+    try {
+      let pageToken = '';
+      const found = [];
+      do {
+        const url = new URL('https://www.googleapis.com/drive/v3/files');
+        url.searchParams.set('q', 'trashed = false');
+        url.searchParams.set('pageSize', '1000');
+        url.searchParams.set('orderBy', 'name');
+        url.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink)');
+        url.searchParams.set('supportsAllDrives', 'true');
+        url.searchParams.set('includeItemsFromAllDrives', 'true');
+        if (pageToken) url.searchParams.set('pageToken', pageToken);
+        const response = await fetch(url, { headers: { Authorization: 'Bearer ' + requireToken() } });
+        if (!response.ok) throw await apiError(response, 'Google Drive API');
+        const data = await response.json();
+        found.push(...(data.files || []));
+        pageToken = data.nextPageToken || '';
+        status.textContent = 'تم فحص ' + found.length + ' ملف…';
+      } while (pageToken);
+      driveFiles = found.filter(file => file.mimeType?.startsWith('video/') || /\\.txt$/i.test(file.name) || file.mimeType === 'text/plain');
+      const textFiles = driveFiles.filter(file => /\\.txt$/i.test(file.name) || file.mimeType === 'text/plain');
+      const select = $('publishTxtSelect');
+      select.replaceChildren(new Option(textFiles.length ? 'اختر ملف بيانات النشر' : 'لم يتم العثور على ملفات TXT', ''));
+      textFiles.forEach(file => select.add(new Option(file.name, file.id)));
+      $('importTxtButton').disabled = !textFiles.length;
+      status.textContent = 'تم العثور على ' + driveFiles.filter(file => file.mimeType?.startsWith('video/')).length + ' فيديو و' + textFiles.length + ' ملف TXT.';
+      renderDriveVideos();
+    } catch (error) {
+      status.textContent = friendlyError(error);
+      toast(friendlyError(error), 'error', 6500);
+    } finally { button.disabled = false; }
+  }
+
+  async function importPublishTxt() {
+    const fileId = $('publishTxtSelect').value;
+    if (!fileId) { toast('اختر ملف TXT أولًا.', 'error'); return; }
+    try {
+      const response = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media', { headers: { Authorization: 'Bearer ' + requireToken() } });
+      if (!response.ok) throw await apiError(response, 'Google Drive API');
+      const raw = await response.text();
+      publishRecords = parsePublishTxt(raw);
+      if (!publishRecords.length) throw new Error('لم أستطع استخراج بيانات النشر. تأكد من وجود عنوان: ووصف: داخل ملف TXT.');
+      $('matchStatus').textContent = publishRecords.length + ' سجل';
+      renderDriveVideos();
+      if (selectedDriveVideo) selectDriveVideo(selectedDriveVideo);
+      else if (publishRecords.length === 1 && driveFiles.filter(f => f.mimeType?.startsWith('video/')).length === 1) selectDriveVideo(driveFiles.find(f => f.mimeType?.startsWith('video/')));
+      else showPublishPreview(publishRecords[0], null);
+      toast('تم استيراد ' + publishRecords.length + ' مجموعة بيانات من TXT.', 'success');
+    } catch (error) { toast(friendlyError(error), 'error', 6500); }
+  }
+
   function bindEvents() {
     document.querySelectorAll('.nav-item').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.page)));
     document.querySelectorAll('[data-go]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.go)));
@@ -520,6 +705,8 @@
       toast('تم قطع الاتصال من هذه الجلسة.', 'success');
     });
     els.upload.addEventListener('click', handleUpload);
+    $('scanDriveButton').addEventListener('click', scanDriveLibrary);
+    $('importTxtButton').addEventListener('click', importPublishTxt);
     els.title.addEventListener('input', () => { els.titleCount.textContent = `${els.title.value.length} / 100`; });
     $('pasteDrive').addEventListener('click', async () => {
       try { els.driveUrl.value = await navigator.clipboard.readText(); els.driveUrl.focus(); }
